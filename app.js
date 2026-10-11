@@ -1,0 +1,274 @@
+(() => {
+  "use strict";
+
+  // ---------- データの準備 ----------
+  // データの順番を入れかえても記録がずれないよう、タイトルをIDにする
+  const BY_ID = {};
+  FACTS.forEach(f => { f.id = f.title; BY_ID[f.id] = f; });
+  const DATED = {};
+  const SEASONAL = {};
+  const GENERAL = [];
+  for (const f of FACTS) {
+    if (f.date) DATED[f.date] = f;
+    else if (f.month) (SEASONAL[f.month] ||= []).push(f);
+    else GENERAL.push(f);
+  }
+
+  const CAT_ICON = {
+    "行事": "🎎", "歴史": "🏯", "生き物": "🐾", "人の体": "🫀", "科学": "🔬", "宇宙": "🪐",
+    "天気・季節": "🌤️", "算数・数学": "🔢", "ことば": "📝", "社会": "🏛️", "地理": "🗾", "音楽": "🎵",
+    "スポーツ": "⚽", "食べ物": "🍙", "自然": "🌿", "おもしろ": "😲"
+  };
+  const WEEK = ["日", "月", "火", "水", "木", "金", "土"];
+  const SEASONS = {
+    spring: { months: [3, 4, 5], icon: "🌸" },
+    summer: { months: [6, 7, 8], icon: "🌻" },
+    autumn: { months: [9, 10, 11], icon: "🍁" },
+    winter: { months: [12, 1, 2], icon: "⛄" }
+  };
+
+  // ---------- 保存（ブラウザ内） ----------
+  const STORE_KEY = "mamechishiki-v1";
+  function load() {
+    try {
+      const s = JSON.parse(localStorage.getItem(STORE_KEY));
+      if (s && typeof s === "object") return { read: s.read || {}, favs: s.favs || [], visits: s.visits || [] };
+    } catch (e) { /* 使えない環境では保存しない */ }
+    return { read: {}, favs: [], visits: [] };
+  }
+  const state = load();
+  function save() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* noop */ }
+  }
+
+  // ---------- 日付ユーティリティ ----------
+  const pad = n => String(n).padStart(2, "0");
+  const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const mmdd = d => `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  const TODAY = startOfDay(new Date());
+
+  function seasonOf(month) {
+    return Object.keys(SEASONS).find(k => SEASONS[k].months.includes(month));
+  }
+
+  // ---------- その日の豆知識を決める ----------
+  // 1. その日の記念日があればそれ
+  // 2. その月の季節の豆知識を、記念日のない日に均等にちらして全部入れる
+  // 3. 残りの日は一般の豆知識を順番に（1年の中では重ならない。年ごとに始まる位置をずらす）
+  const scheduleCache = {};
+  function buildSchedule(year) {
+    if (scheduleCache[year]) return scheduleCache[year];
+    const map = {};
+    let gen = (year * 37) % GENERAL.length;
+    for (let m = 1; m <= 12; m++) {
+      const free = [];
+      for (let d = new Date(year, m - 1, 1); d.getMonth() === m - 1; d = addDays(d, 1)) {
+        const key = mmdd(d);
+        if (DATED[key]) map[key] = { fact: DATED[key], kind: "dated" };
+        else free.push(key);
+      }
+      const pool = (SEASONAL[m] || []).slice(0, free.length);
+      const seasonAt = new Map(pool.map((f, i) => [Math.floor((i + 0.5) * free.length / pool.length), f]));
+      free.forEach((key, i) => {
+        if (seasonAt.has(i)) map[key] = { fact: seasonAt.get(i), kind: "season" };
+        else map[key] = { fact: GENERAL[gen++ % GENERAL.length], kind: "general" };
+      });
+    }
+    return (scheduleCache[year] = map);
+  }
+  const entryFor = date => buildSchedule(date.getFullYear())[mmdd(date)];
+
+  // ---------- 描画 ----------
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  function contextChip(entry, date) {
+    const f = entry.fact;
+    if (entry.kind === "dated") return `📅 ${date.getMonth() + 1}月${date.getDate()}日は「${esc(f.label)}」`;
+    if (entry.kind === "season") return `${SEASONS[seasonOf(f.month)].icon} ${f.month}月の季節の豆知識`;
+    return +date === +TODAY ? "💡 きょうの豆知識" : "💡 豆知識";
+  }
+
+  function chipsHTML(entry, date) {
+    const f = entry.fact;
+    let h = `<div class="chips"><span class="chip">${contextChip(entry, date)}</span>` +
+      `<span class="chip cat">${CAT_ICON[f.cat] || "📌"} ${esc(f.cat)}</span></div>`;
+    if (entry.kind === "dated" && f.approx) h += `<p class="approx-note">※ この日は年によって1日ほど前後することがあります</p>`;
+    return h;
+  }
+
+  function quizHTML(f) {
+    return `
+      <div class="quiz-label">○×クイズ</div>
+      <p class="quiz-q">${esc(f.quiz.q)}</p>
+      <div class="answer-btns">
+        <button class="ans-btn o" data-ans="1" aria-label="まる">○</button>
+        <button class="ans-btn x" data-ans="0" aria-label="ばつ">×</button>
+      </div>
+      <button class="skip-btn" data-ans="skip">答えをすぐ見る</button>`;
+  }
+
+  function answerHTML(f, rec) {
+    const correctMark = f.quiz.a ? "○" : "×";
+    let result;
+    if (rec.correct === true) result = `<div class="result good">🎉 せいかい！<small>答えは「${correctMark}」</small></div>`;
+    else if (rec.correct === false) result = `<div class="result bad">😮 ざんねん…<small>答えは「${correctMark}」</small></div>`;
+    else result = `<div class="result neutral">💡 答えは「${correctMark}」<small>${esc(f.quiz.q)}</small></div>`;
+    const fav = state.favs.includes(f.id);
+    return `
+      <div class="reveal">
+        ${result}
+        <h2 class="fact-title">${esc(f.title)}</h2>
+        <p class="fact-text">${esc(f.fact)}</p>
+        <div class="box explain"><h3>📖 くわしい解説</h3><p>${esc(f.explain)}</p></div>
+        ${f.think ? `<div class="box think"><h3>🤔 考えてみよう</h3><p>${esc(f.think)}</p></div>` : ""}
+        <div class="card-actions">
+          <button class="fav-btn ${fav ? "on" : ""}" data-fav>${fav ? "★ お気に入り" : "☆ お気に入りに入れる"}</button>
+        </div>
+      </div>`;
+  }
+
+  function renderCard(el, entry, date) {
+    const f = entry.fact;
+    const rec = state.read[f.id];
+    el.innerHTML = chipsHTML(entry, date) + (rec ? answerHTML(f, rec) : quizHTML(f));
+    el.onclick = e => {
+      const ans = e.target.closest("[data-ans]");
+      if (ans && !state.read[f.id]) {
+        const v = ans.dataset.ans;
+        state.read[f.id] = { correct: v === "skip" ? null : (v === "1") === f.quiz.a, on: ymd(new Date()) };
+        save();
+        renderCard(el, entry, date);
+        updateStats();
+        return;
+      }
+      const fav = e.target.closest("[data-fav]");
+      if (fav) {
+        const i = state.favs.indexOf(f.id);
+        i >= 0 ? state.favs.splice(i, 1) : state.favs.push(f.id);
+        save();
+        renderCard(el, entry, date);
+      }
+    };
+  }
+
+  // ---------- きょうの豆知識 ----------
+  let current = TODAY;
+  function renderToday() {
+    const d = current;
+    const isToday = +d === +TODAY;
+    $("dateMain").textContent = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日（${WEEK[d.getDay()]}）`;
+    $("goToday").hidden = isToday;
+    $("nextDay").disabled = isToday;
+    $("prevDay").disabled = d.getFullYear() < TODAY.getFullYear() - 1;
+
+    const season = seasonOf(d.getMonth() + 1);
+    document.body.dataset.season = season;
+    $("seasonIcon").textContent = SEASONS[season].icon;
+
+    renderCard($("factCard"), entryFor(d), d);
+  }
+
+  $("prevDay").onclick = () => { current = addDays(current, -1); renderToday(); };
+  $("nextDay").onclick = () => { if (current < TODAY) { current = addDays(current, 1); renderToday(); } };
+  $("goToday").onclick = () => { current = TODAY; renderToday(); };
+  document.addEventListener("keydown", e => {
+    if (!$("view-today").hidden && $("modal").hidden) {
+      if (e.key === "ArrowLeft") $("prevDay").click();
+      if (e.key === "ArrowRight") $("nextDay").click();
+    }
+    if (e.key === "Escape") closeModal();
+  });
+
+  // ---------- 連続日数・集めた数 ----------
+  function recordVisit() {
+    const t = ymd(TODAY);
+    if (!state.visits.includes(t)) { state.visits.push(t); state.visits = state.visits.slice(-400); save(); }
+  }
+  function streak() {
+    const set = new Set(state.visits);
+    let n = 0, d = TODAY;
+    while (set.has(ymd(d))) { n++; d = addDays(d, -1); }
+    return n;
+  }
+  const readCount = () => FACTS.filter(f => state.read[f.id]).length;
+  function updateStats() {
+    $("statCollected").textContent = readCount();
+    $("statTotal").textContent = FACTS.length;
+    $("statStreak").textContent = streak();
+  }
+
+  // ---------- ずかん ----------
+  let filter = "all";
+  function renderZukan() {
+    const n = readCount();
+    const good = FACTS.filter(f => state.read[f.id] && state.read[f.id].correct === true).length;
+    $("progressFill").style.width = `${(n / FACTS.length) * 100}%`;
+    $("progressText").textContent = `${FACTS.length}こ中 ${n}こ 集めたよ！（せいかい ${good}問）`;
+
+    const cats = [...new Set(FACTS.map(f => f.cat))];
+    const opts = [["all", "すべて"], ["fav", "★ お気に入り"], ...cats.map(c => [c, `${CAT_ICON[c] || ""} ${c}`])];
+    $("filters").innerHTML = opts.map(([v, l]) =>
+      `<button class="filter ${filter === v ? "active" : ""}" data-filter="${esc(v)}">${esc(l)}</button>`).join("");
+
+    let list = FACTS;
+    if (filter === "fav") list = FACTS.filter(f => state.favs.includes(f.id));
+    else if (filter !== "all") list = FACTS.filter(f => f.cat === filter);
+
+    if (!list.length) {
+      $("zukanGrid").innerHTML = `<p class="zempty">${filter === "fav" ? "まだお気に入りがないよ。☆ボタンで追加しよう！" : "まだないよ"}</p>`;
+      return;
+    }
+    $("zukanGrid").innerHTML = list.map(f => {
+      const rec = state.read[f.id];
+      const when = f.date ? `${+f.date.slice(0, 2)}月${+f.date.slice(3)}日ごろ` : f.month ? `${f.month}月` : "いつか";
+      if (!rec) {
+        return `<div class="zcard unread"><span class="zmeta">${CAT_ICON[f.cat] || ""} ${esc(f.cat)}・${when}に登場</span><span class="ztitle">？？？</span></div>`;
+      }
+      const mark = rec.correct === true ? "⭕" : rec.correct === false ? "❌" : "👀";
+      const star = state.favs.includes(f.id) ? " ★" : "";
+      return `<button class="zcard" data-open="${esc(f.id)}"><span class="zmeta">${CAT_ICON[f.cat] || ""} ${esc(f.cat)} ${mark}${star}</span><span class="ztitle">${esc(f.title)}</span></button>`;
+    }).join("");
+  }
+  $("filters").onclick = e => {
+    const b = e.target.closest("[data-filter]");
+    if (b) { filter = b.dataset.filter; renderZukan(); }
+  };
+  $("zukanGrid").onclick = e => {
+    const b = e.target.closest("[data-open]");
+    if (b) openModal(BY_ID[b.dataset.open]);
+  };
+
+  // ---------- モーダル ----------
+  function openModal(f) {
+    const entry = { fact: f, kind: f.date ? "dated" : f.month ? "season" : "general" };
+    let date = TODAY;
+    if (f.date) date = new Date(TODAY.getFullYear(), +f.date.slice(0, 2) - 1, +f.date.slice(3));
+    renderCard($("modalCard"), entry, date);
+    $("modal").hidden = false;
+  }
+  function closeModal() {
+    if ($("modal").hidden) return;
+    $("modal").hidden = true;
+    renderZukan();
+  }
+  $("modal").onclick = e => { if (e.target.closest("[data-close]")) closeModal(); };
+
+  // ---------- タブ ----------
+  document.querySelectorAll(".tab").forEach(tab => {
+    tab.onclick = () => {
+      document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t === tab));
+      const v = tab.dataset.view;
+      $("view-today").hidden = v !== "today";
+      $("view-zukan").hidden = v !== "zukan";
+      if (v === "zukan") renderZukan(); else renderToday();
+    };
+  });
+
+  // ---------- 開始 ----------
+  recordVisit();
+  updateStats();
+  renderToday();
+})();

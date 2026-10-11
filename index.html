@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>まめちしき日めくり</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <span class="brand-icon" id="seasonIcon">📘</span>
+      <h1>まめちしき日めくり</h1>
+    </div>
+    <div class="stats">
+      <span class="stat" title="集めた豆知識の数">📚 <b id="statCollected">0</b><small>/<span id="statTotal">0</span></small></span>
+      <span class="stat" title="連続で読んだ日数">🔥 <b id="statStreak">0</b><small>日連続</small></span>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-view="today" role="tab">きょうの豆知識</button>
+    <button class="tab" data-view="zukan" role="tab">豆知識ずかん</button>
+  </nav>
+
+  <main>
+    <!-- きょうの豆知識 -->
+    <section id="view-today" class="view">
+      <div class="date-nav">
+        <button class="nav-btn" id="prevDay" aria-label="前の日">‹</button>
+        <div class="date-box">
+          <div class="date-main" id="dateMain"></div>
+          <button class="today-link" id="goToday" hidden>きょうにもどる</button>
+        </div>
+        <button class="nav-btn" id="nextDay" aria-label="次の日">›</button>
+      </div>
+      <article class="card" id="factCard"></article>
+    </section>
+
+    <!-- ずかん -->
+    <section id="view-zukan" class="view" hidden>
+      <div class="zukan-head">
+        <div class="progress">
+          <div class="progress-bar"><span id="progressFill"></span></div>
+          <p id="progressText"></p>
+        </div>
+        <div class="filters" id="filters"></div>
+      </div>
+      <div class="zukan-grid" id="zukanGrid"></div>
+    </section>
+  </main>
+
+  <!-- ずかんから開く詳細 -->
+  <div class="modal" id="modal" hidden>
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-body">
+      <button class="modal-close" data-close aria-label="とじる">×</button>
+      <article class="card" id="modalCard"></article>
+    </div>
+  </div>
+
+  <footer class="app-footer">毎日1つ、新しい豆知識がとどきます。未来の日はその日になってからのお楽しみ！</footer>
+
+  <script src="data.js"></script>
+  <script src="data-more.js"></script>
+  <script src="data-extra.js"></script>
+  <script src="data-extra2.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
