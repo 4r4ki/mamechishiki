@@ -159,6 +159,31 @@ main { max-width: 760px; margin: 0 auto; padding: 0 16px 24px; }
 .zcard:not(.unread):hover { border-color: var(--accent); }
 .zempty { color: var(--sub); grid-column: 1 / -1; text-align: center; padding: 24px; }
 
+/* これまでの豆知識 */
+.history-head { margin-bottom: 10px; }
+.history-note { margin: 0 0 8px; font-size: 14px; color: var(--sub); }
+.history-list { display: flex; flex-direction: column; gap: 8px; }
+.hmonth { font-size: 15px; margin: 10px 0 0; color: var(--accent); }
+.hitem {
+  display: flex; gap: 12px; align-items: center; text-align: left; width: 100%;
+  border: 1px solid var(--line); background: var(--paper); border-radius: 14px; padding: 10px 12px;
+}
+.hitem:hover { border-color: var(--accent); }
+.hitem.unread { background: transparent; border-style: dashed; }
+.hitem.unread .ztitle { font-weight: 400; color: var(--sub); }
+.hdate {
+  flex-shrink: 0; width: 52px; text-align: center; display: flex; flex-direction: column; line-height: 1.3;
+}
+.hdate b { font-size: 17px; }
+.hdate small { font-size: 12px; color: var(--sub); }
+.hbody { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hbody .zmeta { font-size: 12px; color: var(--sub); }
+.hbody .ztitle { font-weight: 700; font-size: 15px; line-height: 1.5; }
+.more-btn {
+  display: block; margin: 14px auto 0; border: 1px solid var(--line); background: var(--paper);
+  border-radius: 999px; padding: 6px 20px; font-size: 14px; color: var(--accent); font-weight: 700;
+}
+
 /* モーダル */
 .modal { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 16px; }
 .modal[hidden] { display: none; }
@@ -176,4 +201,6 @@ main { max-width: 760px; margin: 0 auto; padding: 0 16px 24px; }
   .quiz-q { font-size: 18px; }
   .fact-title { font-size: 19px; }
   .card { padding: 18px 16px; }
+  .tabs { gap: 4px; }
+  .tab { font-size: 13px; padding: 10px 2px; letter-spacing: -.02em; }
 }

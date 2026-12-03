@@ -241,18 +241,86 @@
     if (b) openModal(BY_ID[b.dataset.open]);
   };
 
+  // ---------- これまでの豆知識 ----------
+  // きょうから前の日へさかのぼって一覧にする（「前の日」ボタンで行ける範囲と同じ：去年の1月1日まで）
+  const HISTORY_START = new Date(TODAY.getFullYear() - 1, 0, 1);
+  const HISTORY_PAGE = 30;
+  let historyShown = HISTORY_PAGE;
+  let historyFilter = "all";
+
+  function pastDays() {
+    const days = [];
+    for (let d = TODAY; d >= HISTORY_START; d = addDays(d, -1)) days.push(d);
+    return days;
+  }
+
+  function renderHistory() {
+    const opts = [["all", "すべて"], ["unread", "まだ読んでない"], ["read", "読んだ"]];
+    $("historyFilters").innerHTML = opts.map(([v, l]) =>
+      `<button class="filter ${historyFilter === v ? "active" : ""}" data-hfilter="${v}">${l}</button>`).join("");
+
+    let days = pastDays();
+    if (historyFilter !== "all") {
+      days = days.filter(d => !!state.read[entryFor(d).fact.id] === (historyFilter === "read"));
+    }
+    const shown = days.slice(0, historyShown);
+    $("historyMore").hidden = shown.length >= days.length;
+
+    if (!shown.length) {
+      $("historyList").innerHTML = `<p class="zempty">${historyFilter === "unread" ? "ぜんぶ読んだよ！すごい！" : "まだないよ"}</p>`;
+      return;
+    }
+
+    let html = "", lastMonth = "";
+    for (const d of shown) {
+      const monthKey = `${d.getFullYear()}年${d.getMonth() + 1}月`;
+      if (monthKey !== lastMonth) { html += `<h3 class="hmonth">${monthKey}</h3>`; lastMonth = monthKey; }
+      const entry = entryFor(d);
+      const f = entry.fact;
+      const rec = state.read[f.id];
+      const mark = !rec ? "" : rec.correct === true ? "⭕" : rec.correct === false ? "❌" : "👀";
+      const star = state.favs.includes(f.id) ? " ★" : "";
+      const ctx = entry.kind === "dated" ? `📅 ${esc(f.label)}` : entry.kind === "season" ? `${SEASONS[seasonOf(f.month)].icon} 季節` : "";
+      const isToday = +d === +TODAY;
+      html += `<button class="hitem ${rec ? "" : "unread"}" data-day="${ymd(d)}">
+        <span class="hdate"><b>${d.getMonth() + 1}/${d.getDate()}</b><small>${isToday ? "きょう" : WEEK[d.getDay()]}</small></span>
+        <span class="hbody">
+          <span class="zmeta">${CAT_ICON[f.cat] || ""} ${esc(f.cat)}${ctx ? `・${ctx}` : ""} ${mark}${star}</span>
+          <span class="ztitle">${rec ? esc(f.title) : `❓ ${esc(f.quiz.q)}`}</span>
+        </span>
+      </button>`;
+    }
+    $("historyList").innerHTML = html;
+  }
+  $("historyFilters").onclick = e => {
+    const b = e.target.closest("[data-hfilter]");
+    if (b) { historyFilter = b.dataset.hfilter; historyShown = HISTORY_PAGE; renderHistory(); }
+  };
+  $("historyMore").onclick = () => { historyShown += HISTORY_PAGE; renderHistory(); };
+  $("historyList").onclick = e => {
+    const b = e.target.closest("[data-day]");
+    if (!b) return;
+    const [y, m, dd] = b.dataset.day.split("-").map(Number);
+    const d = new Date(y, m - 1, dd);
+    const entry = entryFor(d);
+    openModal(entry.fact, entry, d);
+  };
+
   // ---------- モーダル ----------
-  function openModal(f) {
-    const entry = { fact: f, kind: f.date ? "dated" : f.month ? "season" : "general" };
-    let date = TODAY;
-    if (f.date) date = new Date(TODAY.getFullYear(), +f.date.slice(0, 2) - 1, +f.date.slice(3));
+  function openModal(f, entry, date) {
+    if (!entry) {
+      entry = { fact: f, kind: f.date ? "dated" : f.month ? "season" : "general" };
+      date = TODAY;
+      if (f.date) date = new Date(TODAY.getFullYear(), +f.date.slice(0, 2) - 1, +f.date.slice(3));
+    }
     renderCard($("modalCard"), entry, date);
     $("modal").hidden = false;
   }
   function closeModal() {
     if ($("modal").hidden) return;
     $("modal").hidden = true;
-    renderZukan();
+    if (!$("view-zukan").hidden) renderZukan();
+    if (!$("view-history").hidden) renderHistory();
   }
   $("modal").onclick = e => { if (e.target.closest("[data-close]")) closeModal(); };
 
@@ -263,7 +331,10 @@
       const v = tab.dataset.view;
       $("view-today").hidden = v !== "today";
       $("view-zukan").hidden = v !== "zukan";
-      if (v === "zukan") renderZukan(); else renderToday();
+      $("view-history").hidden = v !== "history";
+      if (v === "zukan") renderZukan();
+      else if (v === "history") { historyShown = HISTORY_PAGE; renderHistory(); }
+      else renderToday();
     };
   });
 
