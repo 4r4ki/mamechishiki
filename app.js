@@ -3,8 +3,11 @@
 
   // ---------- データの準備 ----------
   // データの順番を入れかえても記録がずれないよう、タイトルをIDにする
+  // 日常のふしぎ（FUSHIGI）は別のタブで毎日1問。ずかんや集めた数にはいっしょに数える
+  FUSHIGI.forEach(f => { f.cat = "日常のふしぎ"; f.fushigi = true; });
+  const ALL = FACTS.concat(FUSHIGI);
   const BY_ID = {};
-  FACTS.forEach(f => { f.id = f.title; BY_ID[f.id] = f; });
+  ALL.forEach(f => { f.id = f.title; BY_ID[f.id] = f; });
   const DATED = {};
   const SEASONAL = {};
   const GENERAL = [];
@@ -17,7 +20,7 @@
   const CAT_ICON = {
     "行事": "🎎", "歴史": "🏯", "生き物": "🐾", "人の体": "🫀", "科学": "🔬", "宇宙": "🪐",
     "天気・季節": "🌤️", "算数・数学": "🔢", "ことば": "📝", "社会": "🏛️", "地理": "🗾", "音楽": "🎵",
-    "スポーツ": "⚽", "食べ物": "🍙", "自然": "🌿", "おもしろ": "😲"
+    "スポーツ": "⚽", "食べ物": "🍙", "自然": "🌿", "おもしろ": "😲", "日常のふしぎ": "🔍"
   };
   const WEEK = ["日", "月", "火", "水", "木", "金", "土"];
   const SEASONS = {
@@ -80,6 +83,14 @@
   }
   const entryFor = date => buildSchedule(date.getFullYear())[mmdd(date)];
 
+  // 日常のふしぎは、日付の通し番号から1問を選ぶ（全部出しきるまで同じ問題は出ない）
+  // データは話題ごとにならんでいるので、とびとびに選んで似た話題が続かないようにする
+  const dayNumber = d => Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
+  const gcd = (a, b) => b ? gcd(b, a % b) : a;
+  let FUSHIGI_STEP = 37;
+  while (gcd(FUSHIGI_STEP, FUSHIGI.length) !== 1) FUSHIGI_STEP++;
+  const fushigiFor = date => ({ fact: FUSHIGI[(dayNumber(date) * FUSHIGI_STEP) % FUSHIGI.length], kind: "fushigi" });
+
   // ---------- 描画 ----------
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -87,6 +98,7 @@
   function contextChip(entry, date) {
     const f = entry.fact;
     if (entry.kind === "dated") return `📅 ${date.getMonth() + 1}月${date.getDate()}日は「${esc(f.label)}」`;
+    if (entry.kind === "fushigi") return date && +date === +TODAY ? "🔍 きょうの日常のふしぎ" : "🔍 日常のふしぎ";
     if (entry.kind === "season") return `${SEASONS[seasonOf(f.month)].icon} ${f.month}月の季節の豆知識`;
     return +date === +TODAY ? "💡 きょうの豆知識" : "💡 豆知識";
   }
@@ -94,7 +106,7 @@
   function chipsHTML(entry, date) {
     const f = entry.fact;
     let h = `<div class="chips"><span class="chip">${contextChip(entry, date)}</span>` +
-      `<span class="chip cat">${CAT_ICON[f.cat] || "📌"} ${esc(f.cat)}</span></div>`;
+      (entry.kind === "fushigi" ? "" : `<span class="chip cat">${CAT_ICON[f.cat] || "📌"} ${esc(f.cat)}</span>`) + `</div>`;
     if (entry.kind === "dated" && f.approx) h += `<p class="approx-note">※ この日は年によって1日ほど前後することがあります</p>`;
     return h;
   }
@@ -154,30 +166,43 @@
     };
   }
 
-  // ---------- きょうの豆知識 ----------
-  let current = TODAY;
-  function renderToday() {
-    const d = current;
-    const isToday = +d === +TODAY;
-    $("dateMain").textContent = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日（${WEEK[d.getDay()]}）`;
-    $("goToday").hidden = isToday;
-    $("nextDay").disabled = isToday;
-    $("prevDay").disabled = d.getFullYear() < TODAY.getFullYear() - 1;
+  // ---------- 日めくり画面（きょうの豆知識・日常のふしぎ） ----------
+  function makeDayView(ids, entryOf) {
+    const view = {
+      current: TODAY,
+      render() {
+        const d = view.current;
+        const isToday = +d === +TODAY;
+        $(ids.date).textContent = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日（${WEEK[d.getDay()]}）`;
+        $(ids.goToday).hidden = isToday;
+        $(ids.next).disabled = isToday;
+        $(ids.prev).disabled = d.getFullYear() < TODAY.getFullYear() - 1;
 
-    const season = seasonOf(d.getMonth() + 1);
-    document.body.dataset.season = season;
-    $("seasonIcon").textContent = SEASONS[season].icon;
+        const season = seasonOf(d.getMonth() + 1);
+        document.body.dataset.season = season;
+        $("seasonIcon").textContent = SEASONS[season].icon;
 
-    renderCard($("factCard"), entryFor(d), d);
+        renderCard($(ids.card), entryOf(d), d);
+      }
+    };
+    $(ids.prev).onclick = () => { if (!$(ids.prev).disabled) { view.current = addDays(view.current, -1); view.render(); } };
+    $(ids.next).onclick = () => { if (view.current < TODAY) { view.current = addDays(view.current, 1); view.render(); } };
+    $(ids.goToday).onclick = () => { view.current = TODAY; view.render(); };
+    return view;
   }
 
-  $("prevDay").onclick = () => { current = addDays(current, -1); renderToday(); };
-  $("nextDay").onclick = () => { if (current < TODAY) { current = addDays(current, 1); renderToday(); } };
-  $("goToday").onclick = () => { current = TODAY; renderToday(); };
+  const todayView = makeDayView(
+    { date: "dateMain", goToday: "goToday", prev: "prevDay", next: "nextDay", card: "factCard", section: "view-today" }, entryFor);
+  const fushigiView = makeDayView(
+    { date: "fDateMain", goToday: "fGoToday", prev: "fPrevDay", next: "fNextDay", card: "fushigiCard", section: "view-fushigi" }, fushigiFor);
+
   document.addEventListener("keydown", e => {
-    if (!$("view-today").hidden && $("modal").hidden) {
-      if (e.key === "ArrowLeft") $("prevDay").click();
-      if (e.key === "ArrowRight") $("nextDay").click();
+    if ($("modal").hidden) {
+      const v = !$("view-today").hidden ? "" : !$("view-fushigi").hidden ? "f" : null;
+      if (v !== null) {
+        if (e.key === "ArrowLeft") $(v ? "fPrevDay" : "prevDay").click();
+        if (e.key === "ArrowRight") $(v ? "fNextDay" : "nextDay").click();
+      }
     }
     if (e.key === "Escape") closeModal();
   });
@@ -193,10 +218,10 @@
     while (set.has(ymd(d))) { n++; d = addDays(d, -1); }
     return n;
   }
-  const readCount = () => FACTS.filter(f => state.read[f.id]).length;
+  const readCount = () => ALL.filter(f => state.read[f.id]).length;
   function updateStats() {
     $("statCollected").textContent = readCount();
-    $("statTotal").textContent = FACTS.length;
+    $("statTotal").textContent = ALL.length;
     $("statStreak").textContent = streak();
   }
 
@@ -204,18 +229,18 @@
   let filter = "all";
   function renderZukan() {
     const n = readCount();
-    const good = FACTS.filter(f => state.read[f.id] && state.read[f.id].correct === true).length;
-    $("progressFill").style.width = `${(n / FACTS.length) * 100}%`;
-    $("progressText").textContent = `${FACTS.length}こ中 ${n}こ 集めたよ！（せいかい ${good}問）`;
+    const good = ALL.filter(f => state.read[f.id] && state.read[f.id].correct === true).length;
+    $("progressFill").style.width = `${(n / ALL.length) * 100}%`;
+    $("progressText").textContent = `${ALL.length}こ中 ${n}こ 集めたよ！（せいかい ${good}問）`;
 
-    const cats = [...new Set(FACTS.map(f => f.cat))];
+    const cats = [...new Set(ALL.map(f => f.cat))];
     const opts = [["all", "すべて"], ["fav", "★ お気に入り"], ...cats.map(c => [c, `${CAT_ICON[c] || ""} ${c}`])];
     $("filters").innerHTML = opts.map(([v, l]) =>
       `<button class="filter ${filter === v ? "active" : ""}" data-filter="${esc(v)}">${esc(l)}</button>`).join("");
 
-    let list = FACTS;
-    if (filter === "fav") list = FACTS.filter(f => state.favs.includes(f.id));
-    else if (filter !== "all") list = FACTS.filter(f => f.cat === filter);
+    let list = ALL;
+    if (filter === "fav") list = ALL.filter(f => state.favs.includes(f.id));
+    else if (filter !== "all") list = ALL.filter(f => f.cat === filter);
 
     if (!list.length) {
       $("zukanGrid").innerHTML = `<p class="zempty">${filter === "fav" ? "まだお気に入りがないよ。☆ボタンで追加しよう！" : "まだないよ"}</p>`;
@@ -223,7 +248,7 @@
     }
     $("zukanGrid").innerHTML = list.map(f => {
       const rec = state.read[f.id];
-      const when = f.date ? `${+f.date.slice(0, 2)}月${+f.date.slice(3)}日ごろ` : f.month ? `${f.month}月` : "いつか";
+      const when = f.fushigi ? "「日常のふしぎ」" : f.date ? `${+f.date.slice(0, 2)}月${+f.date.slice(3)}日ごろ` : f.month ? `${f.month}月` : "いつか";
       if (!rec) {
         return `<div class="zcard unread"><span class="zmeta">${CAT_ICON[f.cat] || ""} ${esc(f.cat)}・${when}に登場</span><span class="ztitle">？？？</span></div>`;
       }
@@ -247,6 +272,8 @@
   const HISTORY_PAGE = 30;
   let historyShown = HISTORY_PAGE;
   let historyFilter = "all";
+  let historySource = "facts";
+  const historyEntry = d => historySource === "fushigi" ? fushigiFor(d) : entryFor(d);
 
   function pastDays() {
     const days = [];
@@ -255,13 +282,15 @@
   }
 
   function renderHistory() {
+    $("historySource").innerHTML = [["facts", "📘 豆知識"], ["fushigi", "🔍 日常のふしぎ"]].map(([v, l]) =>
+      `<button class="filter ${historySource === v ? "active" : ""}" data-hsource="${v}">${l}</button>`).join("");
     const opts = [["all", "すべて"], ["unread", "まだ読んでない"], ["read", "読んだ"]];
     $("historyFilters").innerHTML = opts.map(([v, l]) =>
       `<button class="filter ${historyFilter === v ? "active" : ""}" data-hfilter="${v}">${l}</button>`).join("");
 
     let days = pastDays();
     if (historyFilter !== "all") {
-      days = days.filter(d => !!state.read[entryFor(d).fact.id] === (historyFilter === "read"));
+      days = days.filter(d => !!state.read[historyEntry(d).fact.id] === (historyFilter === "read"));
     }
     const shown = days.slice(0, historyShown);
     $("historyMore").hidden = shown.length >= days.length;
@@ -275,7 +304,7 @@
     for (const d of shown) {
       const monthKey = `${d.getFullYear()}年${d.getMonth() + 1}月`;
       if (monthKey !== lastMonth) { html += `<h3 class="hmonth">${monthKey}</h3>`; lastMonth = monthKey; }
-      const entry = entryFor(d);
+      const entry = historyEntry(d);
       const f = entry.fact;
       const rec = state.read[f.id];
       const mark = !rec ? "" : rec.correct === true ? "⭕" : rec.correct === false ? "❌" : "👀";
@@ -296,21 +325,25 @@
     const b = e.target.closest("[data-hfilter]");
     if (b) { historyFilter = b.dataset.hfilter; historyShown = HISTORY_PAGE; renderHistory(); }
   };
+  $("historySource").onclick = e => {
+    const b = e.target.closest("[data-hsource]");
+    if (b) { historySource = b.dataset.hsource; historyShown = HISTORY_PAGE; renderHistory(); }
+  };
   $("historyMore").onclick = () => { historyShown += HISTORY_PAGE; renderHistory(); };
   $("historyList").onclick = e => {
     const b = e.target.closest("[data-day]");
     if (!b) return;
     const [y, m, dd] = b.dataset.day.split("-").map(Number);
     const d = new Date(y, m - 1, dd);
-    const entry = entryFor(d);
+    const entry = historyEntry(d);
     openModal(entry.fact, entry, d);
   };
 
   // ---------- モーダル ----------
   function openModal(f, entry, date) {
     if (!entry) {
-      entry = { fact: f, kind: f.date ? "dated" : f.month ? "season" : "general" };
-      date = TODAY;
+      entry = { fact: f, kind: f.fushigi ? "fushigi" : f.date ? "dated" : f.month ? "season" : "general" };
+      date = f.fushigi ? null : TODAY;
       if (f.date) date = new Date(TODAY.getFullYear(), +f.date.slice(0, 2) - 1, +f.date.slice(3));
     }
     renderCard($("modalCard"), entry, date);
@@ -332,14 +365,16 @@
       $("view-today").hidden = v !== "today";
       $("view-zukan").hidden = v !== "zukan";
       $("view-history").hidden = v !== "history";
+      $("view-fushigi").hidden = v !== "fushigi";
       if (v === "zukan") renderZukan();
       else if (v === "history") { historyShown = HISTORY_PAGE; renderHistory(); }
-      else renderToday();
+      else if (v === "fushigi") fushigiView.render();
+      else todayView.render();
     };
   });
 
   // ---------- 開始 ----------
   recordVisit();
   updateStats();
-  renderToday();
+  todayView.render();
 })();

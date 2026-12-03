@@ -63,6 +63,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   flex: 1; border: 1px solid var(--line); background: var(--paper); border-radius: 12px 12px 0 0;
   padding: 10px 8px; font-weight: 700; color: var(--sub); border-bottom: none;
 }
+.tab .short { display: none; }
 .tab.active { color: var(--accent); background: var(--accent-soft); }
 
 main { max-width: 760px; margin: 0 auto; padding: 0 16px 24px; }
@@ -162,6 +163,8 @@ main { max-width: 760px; margin: 0 auto; padding: 0 16px 24px; }
 /* これまでの豆知識 */
 .history-head { margin-bottom: 10px; }
 .history-note { margin: 0 0 8px; font-size: 14px; color: var(--sub); }
+.source-filters { margin-bottom: 8px; }
+.source-filters .filter { font-size: 14px; padding: 4px 14px; }
 .history-list { display: flex; flex-direction: column; gap: 8px; }
 .hmonth { font-size: 15px; margin: 10px 0 0; color: var(--accent); }
 .hitem {
@@ -202,5 +205,7 @@ main { max-width: 760px; margin: 0 auto; padding: 0 16px 24px; }
   .fact-title { font-size: 19px; }
   .card { padding: 18px 16px; }
   .tabs { gap: 4px; }
-  .tab { font-size: 13px; padding: 10px 2px; letter-spacing: -.02em; }
+  .tab { font-size: 14px; padding: 10px 2px; }
+  .tab .long { display: none; }
+  .tab .short { display: inline; }
 }
