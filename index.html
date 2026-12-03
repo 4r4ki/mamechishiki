@@ -22,10 +22,9 @@
   </header>
 
   <nav class="tabs" role="tablist">
-    <button class="tab active" data-view="today" role="tab"><span class="long">きょうの豆知識</span><span class="short">豆知識</span></button>
-    <button class="tab" data-view="fushigi" role="tab"><span class="long">日常のふしぎ</span><span class="short">ふしぎ</span></button>
-    <button class="tab" data-view="history" role="tab"><span class="long">これまでの豆知識</span><span class="short">これまで</span></button>
-    <button class="tab" data-view="zukan" role="tab"><span class="long">豆知識ずかん</span><span class="short">ずかん</span></button>
+    <button class="tab active" data-view="today" role="tab">きょうの豆知識</button>
+    <button class="tab" data-view="fushigi" role="tab">日常のふしぎ</button>
+    <button class="tab" data-view="history" role="tab">過去の一覧</button>
   </nav>
 
   <main>
@@ -55,7 +54,7 @@
       <article class="card" id="fushigiCard"></article>
     </section>
 
-    <!-- これまでの豆知識 -->
+    <!-- 過去の一覧 -->
     <section id="view-history" class="view" hidden>
       <div class="history-head">
         <p class="history-note">きょうまでに出た問題を、新しい順にならべています。まだ読んでいない日は、クイズからちょうせんできます。</p>
@@ -66,20 +65,9 @@
       <button class="more-btn" id="historyMore" hidden>もっと前を見る</button>
     </section>
 
-    <!-- ずかん -->
-    <section id="view-zukan" class="view" hidden>
-      <div class="zukan-head">
-        <div class="progress">
-          <div class="progress-bar"><span id="progressFill"></span></div>
-          <p id="progressText"></p>
-        </div>
-        <div class="filters" id="filters"></div>
-      </div>
-      <div class="zukan-grid" id="zukanGrid"></div>
-    </section>
   </main>
 
-  <!-- ずかんから開く詳細 -->
+  <!-- 過去の一覧から開く詳細 -->
   <div class="modal" id="modal" hidden>
     <div class="modal-backdrop" data-close></div>
     <div class="modal-body">

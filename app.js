@@ -3,7 +3,7 @@
 
   // ---------- データの準備 ----------
   // データの順番を入れかえても記録がずれないよう、タイトルをIDにする
-  // 日常のふしぎ（FUSHIGI）は別のタブで毎日1問。ずかんや集めた数にはいっしょに数える
+  // 日常のふしぎ（FUSHIGI）は別のタブで毎日1問。集めた数にはいっしょに数える
   FUSHIGI.forEach(f => { f.cat = "日常のふしぎ"; f.fushigi = true; });
   const ALL = FACTS.concat(FUSHIGI);
   const BY_ID = {};
@@ -225,48 +225,7 @@
     $("statStreak").textContent = streak();
   }
 
-  // ---------- ずかん ----------
-  let filter = "all";
-  function renderZukan() {
-    const n = readCount();
-    const good = ALL.filter(f => state.read[f.id] && state.read[f.id].correct === true).length;
-    $("progressFill").style.width = `${(n / ALL.length) * 100}%`;
-    $("progressText").textContent = `${ALL.length}こ中 ${n}こ 集めたよ！（せいかい ${good}問）`;
-
-    const cats = [...new Set(ALL.map(f => f.cat))];
-    const opts = [["all", "すべて"], ["fav", "★ お気に入り"], ...cats.map(c => [c, `${CAT_ICON[c] || ""} ${c}`])];
-    $("filters").innerHTML = opts.map(([v, l]) =>
-      `<button class="filter ${filter === v ? "active" : ""}" data-filter="${esc(v)}">${esc(l)}</button>`).join("");
-
-    let list = ALL;
-    if (filter === "fav") list = ALL.filter(f => state.favs.includes(f.id));
-    else if (filter !== "all") list = ALL.filter(f => f.cat === filter);
-
-    if (!list.length) {
-      $("zukanGrid").innerHTML = `<p class="zempty">${filter === "fav" ? "まだお気に入りがないよ。☆ボタンで追加しよう！" : "まだないよ"}</p>`;
-      return;
-    }
-    $("zukanGrid").innerHTML = list.map(f => {
-      const rec = state.read[f.id];
-      const when = f.fushigi ? "「日常のふしぎ」" : f.date ? `${+f.date.slice(0, 2)}月${+f.date.slice(3)}日ごろ` : f.month ? `${f.month}月` : "いつか";
-      if (!rec) {
-        return `<div class="zcard unread"><span class="zmeta">${CAT_ICON[f.cat] || ""} ${esc(f.cat)}・${when}に登場</span><span class="ztitle">？？？</span></div>`;
-      }
-      const mark = rec.correct === true ? "⭕" : rec.correct === false ? "❌" : "👀";
-      const star = state.favs.includes(f.id) ? " ★" : "";
-      return `<button class="zcard" data-open="${esc(f.id)}"><span class="zmeta">${CAT_ICON[f.cat] || ""} ${esc(f.cat)} ${mark}${star}</span><span class="ztitle">${esc(f.title)}</span></button>`;
-    }).join("");
-  }
-  $("filters").onclick = e => {
-    const b = e.target.closest("[data-filter]");
-    if (b) { filter = b.dataset.filter; renderZukan(); }
-  };
-  $("zukanGrid").onclick = e => {
-    const b = e.target.closest("[data-open]");
-    if (b) openModal(BY_ID[b.dataset.open]);
-  };
-
-  // ---------- これまでの豆知識 ----------
+  // ---------- 過去の一覧 ----------
   // きょうから前の日へさかのぼって一覧にする（「前の日」ボタンで行ける範囲と同じ：去年の1月1日まで）
   const HISTORY_START = new Date(TODAY.getFullYear() - 1, 0, 1);
   const HISTORY_PAGE = 30;
@@ -284,19 +243,21 @@
   function renderHistory() {
     $("historySource").innerHTML = [["facts", "📘 豆知識"], ["fushigi", "🔍 日常のふしぎ"]].map(([v, l]) =>
       `<button class="filter ${historySource === v ? "active" : ""}" data-hsource="${v}">${l}</button>`).join("");
-    const opts = [["all", "すべて"], ["unread", "まだ読んでない"], ["read", "読んだ"]];
+    const opts = [["all", "すべて"], ["unread", "まだ読んでない"], ["read", "読んだ"], ["fav", "★ お気に入り"]];
     $("historyFilters").innerHTML = opts.map(([v, l]) =>
       `<button class="filter ${historyFilter === v ? "active" : ""}" data-hfilter="${v}">${l}</button>`).join("");
 
     let days = pastDays();
-    if (historyFilter !== "all") {
+    if (historyFilter === "fav") {
+      days = days.filter(d => state.favs.includes(historyEntry(d).fact.id));
+    } else if (historyFilter !== "all") {
       days = days.filter(d => !!state.read[historyEntry(d).fact.id] === (historyFilter === "read"));
     }
     const shown = days.slice(0, historyShown);
     $("historyMore").hidden = shown.length >= days.length;
 
     if (!shown.length) {
-      $("historyList").innerHTML = `<p class="zempty">${historyFilter === "unread" ? "ぜんぶ読んだよ！すごい！" : "まだないよ"}</p>`;
+      $("historyList").innerHTML = `<p class="zempty">${historyFilter === "unread" ? "ぜんぶ読んだよ！すごい！" : historyFilter === "fav" ? "まだお気に入りがないよ。☆ボタンで追加しよう！" : "まだないよ"}</p>`;
       return;
     }
 
@@ -352,7 +313,6 @@
   function closeModal() {
     if ($("modal").hidden) return;
     $("modal").hidden = true;
-    if (!$("view-zukan").hidden) renderZukan();
     if (!$("view-history").hidden) renderHistory();
   }
   $("modal").onclick = e => { if (e.target.closest("[data-close]")) closeModal(); };
@@ -363,11 +323,9 @@
       document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t === tab));
       const v = tab.dataset.view;
       $("view-today").hidden = v !== "today";
-      $("view-zukan").hidden = v !== "zukan";
       $("view-history").hidden = v !== "history";
       $("view-fushigi").hidden = v !== "fushigi";
-      if (v === "zukan") renderZukan();
-      else if (v === "history") { historyShown = HISTORY_PAGE; renderHistory(); }
+      if (v === "history") { historyShown = HISTORY_PAGE; renderHistory(); }
       else if (v === "fushigi") fushigiView.render();
       else todayView.render();
     };
