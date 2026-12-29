@@ -7,6 +7,7 @@
   FUSHIGI.forEach(f => { f.cat = "日常のふしぎ"; f.fushigi = true; });
   // ことばの知恵（KOTOBA）も同じように、別のタブで毎日1問
   const ALL = FACTS.concat(FUSHIGI, KOTOBA, ...KOTOBA_ADDED.map(b => b.list));
+  KOTOBA.concat(...KOTOBA_ADDED.map(b => b.list)).forEach(f => { f.kotoba = true; });
   const BY_ID = {};
   ALL.forEach(f => { f.id = f.title; BY_ID[f.id] = f; });
   const DATED = {};
@@ -91,26 +92,71 @@
   const gcd = (a, b) => b ? gcd(b, a % b) : a;
   function spread(list) {
     let step = 37;
-    while (gcd(step, list.length) !== 1) step++;
+    while (list.length && gcd(step, list.length) !== 1) step++;
     return list.map((_, i) => list[(i * step) % list.length]);
   }
   const fushigiOrder = spread(FUSHIGI);
   const fushigiFor = date => ({ fact: fushigiOrder[dayNumber(date) % fushigiOrder.length], kind: "fushigi" });
 
-  // ことばの知恵は、あとから足しても、それまでに出た日の問題が変わらないようにする
-  // 足した日（from）からは、まず新しいことばを全部出し、そのあと、前に出たことばを古い順に出す
-  const kotobaEras = [{ from: 0, order: spread(KOTOBA) }];
+  // ことばの知恵の、その日の1問を決める（きょうの豆知識と同じ考え方）
+  // 1. その日の記念日に合うことば  2. その月に合うことば（均等にちらす）  3. 残りの日は、いつでものことばを順番に
+  // あとから足しても、それまでに出た日の問題が変わらないよう、足した日（from）ごとに区切って考える
+  // 足した日からは、いつでものことばは新しいものを先に出し、そのあと、前に出たものを古い順に出す
+  function makeEra(from, words, order) {
+    const byDate = {}, byMonth = {}, slots = {}, picked = [];
+    for (const f of words) {
+      if (f.date) byDate[f.date] = f;
+      else if (f.month) (byMonth[f.month] ||= []).push(f);
+    }
+    // 季節のことばを、その月の記念日のない日に均等にちらす
+    function slotsOf(y, m) {
+      const key = `${y}-${m}`;
+      if (slots[key]) return slots[key];
+      const free = [];
+      for (let d = new Date(y, m - 1, 1); d.getMonth() === m - 1; d = addDays(d, 1)) {
+        if (!byDate[mmdd(d)]) free.push(mmdd(d));
+      }
+      const pool = (byMonth[m] || []).slice(0, free.length);
+      return (slots[key] = new Map(pool.map((f, i) => [free[Math.floor((i + 0.5) * free.length / pool.length)], f])));
+    }
+    const era = { from, words, order, used: 0 };
+    era.pick = date => {
+      const n = dayNumber(date) - dayNumber(from);
+      while (picked.length <= n) {
+        const d = addDays(from, picked.length), key = mmdd(d);
+        const season = slotsOf(d.getFullYear(), d.getMonth() + 1).get(key);
+        picked.push(byDate[key] ? { fact: byDate[key], kind: "dated" }
+          : season ? { fact: season, kind: "season" }
+          : { fact: order[era.used++ % order.length], kind: "kotoba" });
+      }
+      return picked[n];
+    };
+    return era;
+  }
+
+  // 最初の107語だけだったころ（2026年まで）は、記念日や季節に関係なく順番に出していた
+  const kotobaFirst = spread(KOTOBA);
+  const kotobaFirstPick = date => ({ fact: kotobaFirst[dayNumber(date) % kotobaFirst.length], kind: "kotoba" });
+  const kotobaEras = [];
   for (const { from, list } of KOTOBA_ADDED) {
     const [y, m, d] = from.split("-").map(Number);
-    const start = dayNumber(new Date(y, m - 1, d));
+    const start = new Date(y, m - 1, d);
     const prev = kotobaEras[0];
-    const old = prev.order.map((_, i) => prev.order[(start - prev.from + i) % prev.order.length]);
-    kotobaEras.unshift({ from: start, order: spread(list).concat(old) });
+    let old, next;
+    if (prev) {
+      if (start > prev.from) prev.pick(addDays(start, -1));
+      old = prev.order; next = prev.used;
+    } else {
+      old = kotobaFirst; next = dayNumber(start);
+    }
+    const rotated = old.map((_, i) => old[(next + i) % old.length]);
+    const anytime = f => !f.date && !f.month;
+    kotobaEras.unshift(makeEra(start, (prev ? prev.words : KOTOBA).concat(list),
+      spread(list.filter(anytime)).concat(rotated.filter(anytime))));
   }
   const kotobaFor = date => {
-    const n = dayNumber(date);
-    const era = kotobaEras.find(e => n >= e.from);
-    return { fact: era.order[(n - era.from) % era.order.length], kind: "kotoba" };
+    const era = kotobaEras.find(e => date >= e.from);
+    return era ? era.pick(date) : kotobaFirstPick(date);
   };
 
   // ---------- 描画 ----------
@@ -122,7 +168,7 @@
     if (entry.kind === "dated") return `📅 ${date.getMonth() + 1}月${date.getDate()}日は「${esc(f.label)}」`;
     if (entry.kind === "fushigi") return date && +date === +TODAY ? "🔍 きょうの日常のふしぎ" : "🔍 日常のふしぎ";
     if (entry.kind === "kotoba") return +date === +TODAY ? "📜 きょうのことば" : "📜 ことばの知恵";
-    if (entry.kind === "season") return `${SEASONS[seasonOf(f.month)].icon} ${f.month}月の季節の豆知識`;
+    if (entry.kind === "season") return `${SEASONS[seasonOf(f.month)].icon} ${f.month}月の季節の${f.kotoba ? "ことば" : "豆知識"}`;
     return +date === +TODAY ? "💡 きょうの豆知識" : "💡 豆知識";
   }
 
