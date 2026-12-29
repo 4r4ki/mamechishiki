@@ -6,7 +6,7 @@
   // 日常のふしぎ（FUSHIGI）は別のタブで毎日1問。集めた数にはいっしょに数える
   FUSHIGI.forEach(f => { f.cat = "日常のふしぎ"; f.fushigi = true; });
   // ことばの知恵（KOTOBA）も同じように、別のタブで毎日1問
-  const ALL = FACTS.concat(FUSHIGI, KOTOBA);
+  const ALL = FACTS.concat(FUSHIGI, KOTOBA, ...KOTOBA_ADDED.map(b => b.list));
   const BY_ID = {};
   ALL.forEach(f => { f.id = f.title; BY_ID[f.id] = f; });
   const DATED = {};
@@ -89,13 +89,29 @@
   // データは話題ごとにならんでいるので、とびとびに選んで似た話題が続かないようにする
   const dayNumber = d => Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
   const gcd = (a, b) => b ? gcd(b, a % b) : a;
-  function dailyPicker(list, kind) {
+  function spread(list) {
     let step = 37;
     while (gcd(step, list.length) !== 1) step++;
-    return date => ({ fact: list[(dayNumber(date) * step) % list.length], kind });
+    return list.map((_, i) => list[(i * step) % list.length]);
   }
-  const fushigiFor = dailyPicker(FUSHIGI, "fushigi");
-  const kotobaFor = dailyPicker(KOTOBA, "kotoba");
+  const fushigiOrder = spread(FUSHIGI);
+  const fushigiFor = date => ({ fact: fushigiOrder[dayNumber(date) % fushigiOrder.length], kind: "fushigi" });
+
+  // ことばの知恵は、あとから足しても、それまでに出た日の問題が変わらないようにする
+  // 足した日（from）からは、まず新しいことばを全部出し、そのあと、前に出たことばを古い順に出す
+  const kotobaEras = [{ from: 0, order: spread(KOTOBA) }];
+  for (const { from, list } of KOTOBA_ADDED) {
+    const [y, m, d] = from.split("-").map(Number);
+    const start = dayNumber(new Date(y, m - 1, d));
+    const prev = kotobaEras[0];
+    const old = prev.order.map((_, i) => prev.order[(start - prev.from + i) % prev.order.length]);
+    kotobaEras.unshift({ from: start, order: spread(list).concat(old) });
+  }
+  const kotobaFor = date => {
+    const n = dayNumber(date);
+    const era = kotobaEras.find(e => n >= e.from);
+    return { fact: era.order[(n - era.from) % era.order.length], kind: "kotoba" };
+  };
 
   // ---------- 描画 ----------
   const $ = id => document.getElementById(id);
