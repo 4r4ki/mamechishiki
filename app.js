@@ -5,7 +5,8 @@
   // データの順番を入れかえても記録がずれないよう、タイトルをIDにする
   // 日常のふしぎ（FUSHIGI）は別のタブで毎日1問。集めた数にはいっしょに数える
   FUSHIGI.forEach(f => { f.cat = "日常のふしぎ"; f.fushigi = true; });
-  const ALL = FACTS.concat(FUSHIGI);
+  // ことばの知恵（KOTOBA）も同じように、別のタブで毎日1問
+  const ALL = FACTS.concat(FUSHIGI, KOTOBA);
   const BY_ID = {};
   ALL.forEach(f => { f.id = f.title; BY_ID[f.id] = f; });
   const DATED = {};
@@ -20,7 +21,8 @@
   const CAT_ICON = {
     "行事": "🎎", "歴史": "🏯", "生き物": "🐾", "人の体": "🫀", "科学": "🔬", "宇宙": "🪐",
     "天気・季節": "🌤️", "算数・数学": "🔢", "ことば": "📝", "社会": "🏛️", "地理": "🗾", "音楽": "🎵",
-    "スポーツ": "⚽", "食べ物": "🍙", "自然": "🌿", "おもしろ": "😲", "日常のふしぎ": "🔍"
+    "スポーツ": "⚽", "食べ物": "🍙", "自然": "🌿", "おもしろ": "😲", "日常のふしぎ": "🔍",
+    "慣用句": "💬", "ことわざ": "🐒", "四字熟語": "🀄", "故事成語": "🐉"
   };
   const WEEK = ["日", "月", "火", "水", "木", "金", "土"];
   const SEASONS = {
@@ -83,13 +85,17 @@
   }
   const entryFor = date => buildSchedule(date.getFullYear())[mmdd(date)];
 
-  // 日常のふしぎは、日付の通し番号から1問を選ぶ（全部出しきるまで同じ問題は出ない）
+  // 日常のふしぎ・ことばの知恵は、日付の通し番号から1問を選ぶ（全部出しきるまで同じ問題は出ない）
   // データは話題ごとにならんでいるので、とびとびに選んで似た話題が続かないようにする
   const dayNumber = d => Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
   const gcd = (a, b) => b ? gcd(b, a % b) : a;
-  let FUSHIGI_STEP = 37;
-  while (gcd(FUSHIGI_STEP, FUSHIGI.length) !== 1) FUSHIGI_STEP++;
-  const fushigiFor = date => ({ fact: FUSHIGI[(dayNumber(date) * FUSHIGI_STEP) % FUSHIGI.length], kind: "fushigi" });
+  function dailyPicker(list, kind) {
+    let step = 37;
+    while (gcd(step, list.length) !== 1) step++;
+    return date => ({ fact: list[(dayNumber(date) * step) % list.length], kind });
+  }
+  const fushigiFor = dailyPicker(FUSHIGI, "fushigi");
+  const kotobaFor = dailyPicker(KOTOBA, "kotoba");
 
   // ---------- 描画 ----------
   const $ = id => document.getElementById(id);
@@ -99,6 +105,7 @@
     const f = entry.fact;
     if (entry.kind === "dated") return `📅 ${date.getMonth() + 1}月${date.getDate()}日は「${esc(f.label)}」`;
     if (entry.kind === "fushigi") return date && +date === +TODAY ? "🔍 きょうの日常のふしぎ" : "🔍 日常のふしぎ";
+    if (entry.kind === "kotoba") return +date === +TODAY ? "📜 きょうのことば" : "📜 ことばの知恵";
     if (entry.kind === "season") return `${SEASONS[seasonOf(f.month)].icon} ${f.month}月の季節の豆知識`;
     return +date === +TODAY ? "💡 きょうの豆知識" : "💡 豆知識";
   }
@@ -132,9 +139,10 @@
     return `
       <div class="reveal">
         ${result}
-        <h2 class="fact-title">${esc(f.title)}</h2>
+        <h2 class="fact-title">${esc(f.title)}${f.yomi && f.yomi !== f.title ? `<small class="yomi">${esc(f.yomi)}</small>` : ""}</h2>
         <p class="fact-text">${esc(f.fact)}</p>
         <div class="box explain"><h3>📖 くわしい解説</h3><p>${esc(f.explain)}</p></div>
+        ${f.example ? `<div class="box example"><h3>✏️ 使い方の例</h3><p>${esc(f.example)}</p></div>` : ""}
         ${f.think ? `<div class="box think"><h3>🤔 考えてみよう</h3><p>${esc(f.think)}</p></div>` : ""}
         <div class="card-actions">
           <button class="fav-btn ${fav ? "on" : ""}" data-fav>${fav ? "★ お気に入り" : "☆ お気に入りに入れる"}</button>
@@ -166,7 +174,7 @@
     };
   }
 
-  // ---------- 日めくり画面（きょうの豆知識・日常のふしぎ） ----------
+  // ---------- 日めくり画面（きょうの豆知識・日常のふしぎ・ことばの知恵） ----------
   function makeDayView(ids, entryOf) {
     const view = {
       current: TODAY,
@@ -195,13 +203,16 @@
     { date: "dateMain", goToday: "goToday", prev: "prevDay", next: "nextDay", card: "factCard", section: "view-today" }, entryFor);
   const fushigiView = makeDayView(
     { date: "fDateMain", goToday: "fGoToday", prev: "fPrevDay", next: "fNextDay", card: "fushigiCard", section: "view-fushigi" }, fushigiFor);
+  const kotobaView = makeDayView(
+    { date: "kDateMain", goToday: "kGoToday", prev: "kPrevDay", next: "kNextDay", card: "kotobaCard", section: "view-kotoba" }, kotobaFor);
 
   document.addEventListener("keydown", e => {
     if ($("modal").hidden) {
-      const v = !$("view-today").hidden ? "" : !$("view-fushigi").hidden ? "f" : null;
-      if (v !== null) {
-        if (e.key === "ArrowLeft") $(v ? "fPrevDay" : "prevDay").click();
-        if (e.key === "ArrowRight") $(v ? "fNextDay" : "nextDay").click();
+      const section = document.querySelector(".view:not([hidden])");
+      const move = section.querySelectorAll(".nav-btn");
+      if (move.length) {
+        if (e.key === "ArrowLeft") move[0].click();
+        if (e.key === "ArrowRight") move[1].click();
       }
     }
     if (e.key === "Escape") closeModal();
@@ -232,7 +243,7 @@
   let historyShown = HISTORY_PAGE;
   let historyFilter = "all";
   let historySource = "facts";
-  const historyEntry = d => historySource === "fushigi" ? fushigiFor(d) : entryFor(d);
+  const historyEntry = d => (historySource === "fushigi" ? fushigiFor : historySource === "kotoba" ? kotobaFor : entryFor)(d);
 
   function pastDays() {
     const days = [];
@@ -241,7 +252,7 @@
   }
 
   function renderHistory() {
-    $("historySource").innerHTML = [["facts", "📘 豆知識"], ["fushigi", "🔍 日常のふしぎ"]].map(([v, l]) =>
+    $("historySource").innerHTML = [["facts", "📘 豆知識"], ["fushigi", "🔍 日常のふしぎ"], ["kotoba", "📜 ことばの知恵"]].map(([v, l]) =>
       `<button class="filter ${historySource === v ? "active" : ""}" data-hsource="${v}">${l}</button>`).join("");
     const opts = [["all", "すべて"], ["unread", "まだ読んでない"], ["read", "読んだ"], ["fav", "★ お気に入り"]];
     $("historyFilters").innerHTML = opts.map(([v, l]) =>
@@ -325,8 +336,10 @@
       $("view-today").hidden = v !== "today";
       $("view-history").hidden = v !== "history";
       $("view-fushigi").hidden = v !== "fushigi";
+      $("view-kotoba").hidden = v !== "kotoba";
       if (v === "history") { historyShown = HISTORY_PAGE; renderHistory(); }
       else if (v === "fushigi") fushigiView.render();
+      else if (v === "kotoba") kotobaView.render();
       else todayView.render();
     };
   });

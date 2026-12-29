@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=2026120301">
+  <link rel="stylesheet" href="style.css?v=2026122901">
 </head>
 <body>
   <header class="app-header">
@@ -22,9 +22,10 @@
   </header>
 
   <nav class="tabs" role="tablist">
-    <button class="tab active" data-view="today" role="tab">きょうの豆知識</button>
-    <button class="tab" data-view="fushigi" role="tab">日常のふしぎ</button>
-    <button class="tab" data-view="history" role="tab">過去の一覧</button>
+    <button class="tab active" data-view="today" role="tab">きょうの<wbr>豆知識</button>
+    <button class="tab" data-view="fushigi" role="tab">日常の<wbr>ふしぎ</button>
+    <button class="tab" data-view="kotoba" role="tab">ことばの<wbr>知恵</button>
+    <button class="tab" data-view="history" role="tab">過去の<wbr>一覧</button>
   </nav>
 
   <main>
@@ -54,6 +55,19 @@
       <article class="card" id="fushigiCard"></article>
     </section>
 
+    <!-- ことばの知恵 -->
+    <section id="view-kotoba" class="view" hidden>
+      <div class="date-nav">
+        <button class="nav-btn" id="kPrevDay" aria-label="前の日">‹</button>
+        <div class="date-box">
+          <div class="date-main" id="kDateMain"></div>
+          <button class="today-link" id="kGoToday" hidden>きょうにもどる</button>
+        </div>
+        <button class="nav-btn" id="kNextDay" aria-label="次の日">›</button>
+      </div>
+      <article class="card" id="kotobaCard"></article>
+    </section>
+
     <!-- 過去の一覧 -->
     <section id="view-history" class="view" hidden>
       <div class="history-head">
@@ -78,11 +92,12 @@
 
   <footer class="app-footer">毎日1つ、新しい豆知識がとどきます。未来の日はその日になってからのお楽しみ！</footer>
 
-  <script src="data.js?v=2026120301"></script>
-  <script src="data-more.js?v=2026120301"></script>
-  <script src="data-extra.js?v=2026120301"></script>
-  <script src="data-extra2.js?v=2026120301"></script>
-  <script src="data-fushigi.js?v=2026120301"></script>
-  <script src="app.js?v=2026120301"></script>
+  <script src="data.js?v=2026122901"></script>
+  <script src="data-more.js?v=2026122901"></script>
+  <script src="data-extra.js?v=2026122901"></script>
+  <script src="data-extra2.js?v=2026122901"></script>
+  <script src="data-fushigi.js?v=2026122901"></script>
+  <script src="data-kotoba.js?v=2026122901"></script>
+  <script src="app.js?v=2026122901"></script>
 </body>
 </html>

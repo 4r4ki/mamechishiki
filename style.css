@@ -62,6 +62,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .tab {
   flex: 1; border: 1px solid var(--line); background: var(--paper); border-radius: 12px 12px 0 0;
   padding: 10px 8px; font-weight: 700; color: var(--sub); border-bottom: none;
+  word-break: keep-all; line-height: 1.4;
 }
 .tab.active { color: var(--accent); background: var(--accent-soft); }
 
@@ -114,6 +115,7 @@ main { max-width: 760px; margin: 0 auto; padding: 0 16px 24px; }
 .result small { font-weight: 400; color: var(--ink); font-size: 14px; }
 
 .fact-title { font-size: 22px; font-weight: 800; margin: 0 0 8px; line-height: 1.5; }
+.fact-title .yomi { display: block; font-size: 14px; font-weight: 400; color: var(--sub); }
 .fact-text { margin: 0 0 16px; font-weight: 700; }
 
 .box { border-radius: 14px; padding: 14px 16px; margin-top: 12px; }
@@ -121,6 +123,8 @@ main { max-width: 760px; margin: 0 auto; padding: 0 16px 24px; }
 .box p { margin: 0; }
 .box.explain { background: var(--accent-soft); }
 .box.explain h3 { color: var(--accent); }
+.box.example { background: var(--good-soft); }
+.box.example h3 { color: var(--good); }
 .box.think { background: var(--think-soft); }
 .box.think h3 { color: var(--think); }
 
