@@ -272,11 +272,12 @@
   }
 
   // ---------- 日めくり画面（きょうの豆知識・日常のふしぎ・ことばの知恵） ----------
+  // 見ている日は3つのタブで共通。どれかで日を変えると、ほかのタブも同じ日になる
+  let currentDay = TODAY;
   function makeDayView(ids, entryOf) {
     const view = {
-      current: TODAY,
       render() {
-        const d = view.current;
+        const d = currentDay;
         const isToday = +d === +TODAY;
         $(ids.date).textContent = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日（${WEEK[d.getDay()]}）`;
         $(ids.goToday).hidden = isToday;
@@ -290,9 +291,9 @@
         renderCard($(ids.card), entryOf(d), d);
       }
     };
-    $(ids.prev).onclick = () => { if (!$(ids.prev).disabled) { view.current = addDays(view.current, -1); view.render(); } };
-    $(ids.next).onclick = () => { if (view.current < TODAY) { view.current = addDays(view.current, 1); view.render(); } };
-    $(ids.goToday).onclick = () => { view.current = TODAY; view.render(); };
+    $(ids.prev).onclick = () => { if (!$(ids.prev).disabled) { currentDay = addDays(currentDay, -1); view.render(); } };
+    $(ids.next).onclick = () => { if (currentDay < TODAY) { currentDay = addDays(currentDay, 1); view.render(); } };
+    $(ids.goToday).onclick = () => { currentDay = TODAY; view.render(); };
     return view;
   }
 
