@@ -324,7 +324,14 @@
 
     let days = pastDays();
     if (historyFilter === "fav") {
-      days = days.filter(d => state.favs.includes(historyEntry(d).fact.id));
+      // 何度も出た問題は、いちばん新しい日の1つだけをならべる
+      const seen = new Set();
+      days = days.filter(d => {
+        const id = historyEntry(d).fact.id;
+        if (!state.favs.includes(id) || seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      });
     } else if (historyFilter !== "all") {
       days = days.filter(d => !!state.read[historyEntry(d).fact.id] === (historyFilter === "read"));
     }
@@ -406,6 +413,12 @@
       else if (v === "kotoba") kotobaView.render();
       else todayView.render();
     };
+  });
+
+  // ---------- 日付が変わったとき ----------
+  // 開いたまま次の日になっていたら、画面にもどったときに読みこみ直して、その日の問題にする
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && ymd(new Date()) !== ymd(TODAY)) location.reload();
   });
 
   // ---------- 開始 ----------
