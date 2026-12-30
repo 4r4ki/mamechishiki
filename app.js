@@ -36,13 +36,15 @@
   };
 
   // ---------- 保存（ブラウザ内） ----------
+  // read: 一度でも答えた問題（集めた数に使う）／ days: どの日の問題に答えたか
+  // 同じ問題が別の日にまた出たとき、もう一度クイズができるように、答えたかどうかは days で見る
   const STORE_KEY = "mamechishiki-v1";
   function load() {
     try {
       const s = JSON.parse(localStorage.getItem(STORE_KEY));
-      if (s && typeof s === "object") return { read: s.read || {}, favs: s.favs || [], visits: s.visits || [] };
+      if (s && typeof s === "object") return { read: s.read || {}, days: s.days || null, favs: s.favs || [], visits: s.visits || [] };
     } catch (e) { /* 使えない環境では保存しない */ }
-    return { read: {}, favs: [], visits: [] };
+    return { read: {}, days: null, favs: [], visits: [] };
   }
   const state = load();
   function save() {
@@ -161,6 +163,35 @@
   const fushigiFor = makePicker(FUSHIGI, FUSHIGI_ADDED, "fushigi");
   const kotobaFor = makePicker(KOTOBA, KOTOBA_ADDED, "kotoba");
 
+  // ---------- 日ごとの記録 ----------
+  const dayKey = (f, date) => `${f.fushigi ? "fushigi" : f.kotoba ? "kotoba" : "facts"}:${ymd(date)}`;
+  const recordOf = (f, date) => state.days[dayKey(f, date)];
+
+  // きょうから前の日へさかのぼって一覧にする（「前の日」ボタンで行ける範囲と同じ：去年の1月1日まで）
+  const HISTORY_START = new Date(TODAY.getFullYear() - 1, 0, 1);
+  function pastDays() {
+    const days = [];
+    for (let d = TODAY; d >= HISTORY_START; d = addDays(d, -1)) days.push(d);
+    return days;
+  }
+
+  // 前の形の記録（問題ごと）を引きつぐ。答えた日か、それより前でいちばん近い、その問題が出た日の記録にする
+  if (!state.days) {
+    state.days = {};
+    const moved = new Set();
+    for (const d of pastDays()) {
+      for (const pick of [entryFor, fushigiFor, kotobaFor]) {
+        const f = pick(d).fact;
+        const rec = state.read[f.id];
+        if (rec && !moved.has(f.id) && ymd(d) <= (rec.on || ymd(TODAY))) {
+          state.days[dayKey(f, d)] = rec;
+          moved.add(f.id);
+        }
+      }
+    }
+    save();
+  }
+
   // ---------- 描画 ----------
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -216,13 +247,15 @@
 
   function renderCard(el, entry, date) {
     const f = entry.fact;
-    const rec = state.read[f.id];
+    const rec = recordOf(f, date);
     el.innerHTML = chipsHTML(entry, date) + (rec ? answerHTML(f, rec) : quizHTML(f));
     el.onclick = e => {
       const ans = e.target.closest("[data-ans]");
-      if (ans && !state.read[f.id]) {
+      if (ans && !recordOf(f, date)) {
         const v = ans.dataset.ans;
-        state.read[f.id] = { correct: v === "skip" ? null : (v === "1") === f.quiz.a, on: ymd(new Date()) };
+        const answered = { correct: v === "skip" ? null : (v === "1") === f.quiz.a, on: ymd(new Date()) };
+        state.days[dayKey(f, date)] = answered;
+        state.read[f.id] ||= answered;
         save();
         renderCard(el, entry, date);
         updateStats();
@@ -301,19 +334,11 @@
   }
 
   // ---------- 過去の一覧 ----------
-  // きょうから前の日へさかのぼって一覧にする（「前の日」ボタンで行ける範囲と同じ：去年の1月1日まで）
-  const HISTORY_START = new Date(TODAY.getFullYear() - 1, 0, 1);
   const HISTORY_PAGE = 30;
   let historyShown = HISTORY_PAGE;
   let historyFilter = "all";
   let historySource = "facts";
   const historyEntry = d => (historySource === "fushigi" ? fushigiFor : historySource === "kotoba" ? kotobaFor : entryFor)(d);
-
-  function pastDays() {
-    const days = [];
-    for (let d = TODAY; d >= HISTORY_START; d = addDays(d, -1)) days.push(d);
-    return days;
-  }
 
   function renderHistory() {
     $("historySource").innerHTML = [["facts", "📘 豆知識"], ["fushigi", "🔍 日常のふしぎ"], ["kotoba", "📜 ことばの知恵"]].map(([v, l]) =>
@@ -324,16 +349,18 @@
 
     let days = pastDays();
     if (historyFilter === "fav") {
-      // 何度も出た問題は、いちばん新しい日の1つだけをならべる
-      const seen = new Set();
-      days = days.filter(d => {
-        const id = historyEntry(d).fact.id;
-        if (!state.favs.includes(id) || seen.has(id)) return false;
-        seen.add(id);
-        return true;
-      });
+      // 何度も出た問題は1つだけをならべる（答えた日のうち、いちばん新しい日）
+      const best = new Map();
+      for (const d of days) {
+        const f = historyEntry(d).fact;
+        if (!state.favs.includes(f.id)) continue;
+        const cur = best.get(f.id);
+        if (!cur || (!recordOf(f, cur) && recordOf(f, d))) best.set(f.id, d);
+      }
+      const picked = new Set(best.values());
+      days = days.filter(d => picked.has(d));
     } else if (historyFilter !== "all") {
-      days = days.filter(d => !!state.read[historyEntry(d).fact.id] === (historyFilter === "read"));
+      days = days.filter(d => !!recordOf(historyEntry(d).fact, d) === (historyFilter === "read"));
     }
     const shown = days.slice(0, historyShown);
     $("historyMore").hidden = shown.length >= days.length;
@@ -349,7 +376,7 @@
       if (monthKey !== lastMonth) { html += `<h3 class="hmonth">${monthKey}</h3>`; lastMonth = monthKey; }
       const entry = historyEntry(d);
       const f = entry.fact;
-      const rec = state.read[f.id];
+      const rec = recordOf(f, d);
       const mark = !rec ? "" : rec.correct === true ? "⭕" : rec.correct === false ? "❌" : "👀";
       const star = state.favs.includes(f.id) ? " ★" : "";
       const ctx = entry.kind === "dated" ? `📅 ${esc(f.label)}` : entry.kind === "season" ? `${SEASONS[seasonOf(f.month)].icon} 季節` : "";
@@ -379,16 +406,11 @@
     const [y, m, dd] = b.dataset.day.split("-").map(Number);
     const d = new Date(y, m - 1, dd);
     const entry = historyEntry(d);
-    openModal(entry.fact, entry, d);
+    openModal(entry, d);
   };
 
   // ---------- モーダル ----------
-  function openModal(f, entry, date) {
-    if (!entry) {
-      entry = { fact: f, kind: f.fushigi ? "fushigi" : f.date ? "dated" : f.month ? "season" : "general" };
-      date = f.fushigi ? null : TODAY;
-      if (f.date) date = new Date(TODAY.getFullYear(), +f.date.slice(0, 2) - 1, +f.date.slice(3));
-    }
+  function openModal(entry, date) {
     renderCard($("modalCard"), entry, date);
     $("modal").hidden = false;
   }
